@@ -2,11 +2,11 @@ import { Platform } from 'react-native';
 import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
 
-import { AREA_SHEETS, DEMO_MODE, ROSTER, ROSTER_OWNER, SAMPLE_CREW, SERVER, STARTING_COMPANY, STARTING_SITE } from '../config';
+import { AREA_SHEETS, DEMO_MODE, PUBLIC_DEMO, ROSTER, ROSTER_OWNER, SAMPLE_CREW, SERVER, STARTING_COMPANY, STARTING_SITE } from '../config';
 import { buildExam, changedSheet, examFindings, newSheet, SAMPLE_AREA_SHEETS, sheetInUse, withFix, withMrf, withSheets, type ExamDraft } from '../domain/areaExam';
 import { accountHere, offTheRosterHere, ownPersonHere, phonesPerson, signInPerson, supervisorHere } from '../domain/access';
 import { clockBlocker, signOutBlockers, type Blocker } from '../domain/accountDeletion';
-import { checkCompany, savedCompany, type Company } from '../domain/company';
+import { checkCompany, keepsTime, savedCompany, type Company } from '../domain/company';
 import { checkPaySchedule, type PaySchedule } from '../domain/payPeriod';
 import { floorWords, freshReceiving, signInGone, standingChange, withNotices, worseStatus, type Receiving } from '../domain/receive';
 // Types only: the merge and the trim are folded code, which the round hands over (src/services/receiver.ts).
@@ -63,6 +63,7 @@ import {
   DEMO_SUPERVISOR_ID,
   emptyData,
   SAMPLE_CREW_IDS,
+  withoutTime,
   type SeedData,
 } from './seed';
 
@@ -277,6 +278,12 @@ interface Actions {
    */
   ensureSeeded: (owner?: PersonName | null, sheets?: AreaSheet[], people?: RosterEntry[], samples?: boolean) => void;
   resetDemo: (owner?: PersonName | null, sheets?: AreaSheet[], people?: RosterEntry[], samples?: boolean) => void;
+  /**
+   * The website's demo only (PUBLIC_DEMO): MineMuster with its time clock, or as the safety forms alone. The sample
+   * data starts over, with its hours or with none, and the visitor stays in the view they were in, or on the start
+   * screen. Reset the sample data keeps the choice.
+   */
+  setDemoTimeClock: (on: boolean) => Result;
 
   signUp: (input: SignUpInput) => Result<{ note?: string }>;
   signIn: (email: string, password: string) => Result | OffRoster;
@@ -803,6 +810,24 @@ export const useStore = create<Store>()(
        */
       const previewStart = (now: number, owner: PersonName | null, sheets: AreaSheet[], people: RosterEntry[], samples: boolean): SeedData =>
         samples ? buildDemoData(now, startingSheets(sheets), realPeople(people, owner)) : buildBareData(startingSheets(sheets));
+      /**
+       * A preview loaded again from the start: nothing from before it, and nobody signed in. The website's demo loads
+       * it with its time clock on or off, as the visitor chose (`time`); with it off, it is a mine that uses the
+       * safety forms alone, with no hours in it. Any other preview keeps time as its company does.
+       */
+      const previewAgain = (owner: PersonName | null, sheets: AreaSheet[], people: RosterEntry[], samples: boolean, time: boolean): Data => {
+        const now = Date.now();
+        const data = previewStart(now, owner, sheets, people, samples);
+        const start = time ? data : withoutTime(data);
+        const base = initialData();
+        return {
+          ...base,
+          ...start,
+          settings: time ? base.settings : { ...base.settings, company: { ...base.settings.company, timeClock: false } },
+          employees: withBuildRoster(start.employees, people, owner),
+          seededAt: now,
+        };
+      };
       /** A made-up address for an account opened without one, until the real sign-in is connected: the name, letters only. */
       const standInEmail = (person: PersonName) =>
         `${`${person.firstName} ${person.lastName}`.toLowerCase().replace(/[^a-z0-9]+/g, '.').replace(/^\.+|\.+$/g, '')}@example.com`;
@@ -884,9 +909,20 @@ export const useStore = create<Store>()(
             get().ensureSeeded(owner, sheets, people, samples);
             return;
           }
-          const now = Date.now();
-          const data = previewStart(now, owner, sheets, people, samples);
-          set({ ...initialData(), ...data, employees: withBuildRoster(data.employees, people, owner), seededAt: now });
+          // The website's demo starts over the way the visitor left it: with its time clock, or as the safety forms alone.
+          set(previewAgain(owner, sheets, people, samples, !PUBLIC_DEMO || keepsTime(get().settings.company)));
+        },
+        setDemoTimeClock: (on) => {
+          if (!PUBLIC_DEMO) return { ok: false, error: 'A supervisor turns the time clock on or off on More, Company.' };
+          if (on === keepsTime(get().settings.company)) return { ok: true };
+          const { session } = get();
+          // The records start over, as with Reset the sample data (resetDemo).
+          forgetCopies(RECORDS_NAME, 'clear');
+          const next = previewAgain(ROSTER_OWNER, AREA_SHEETS, ROSTER, SAMPLE_CREW, on);
+          // In the same write, so no screen sees the visitor signed out: they stay in the view they were in.
+          const account = session ? next.accounts.find((a) => a.employeeId === session.employeeId) : undefined;
+          set({ ...next, session: account ? { accountId: account.id, employeeId: account.employeeId } : null });
+          return { ok: true };
         },
 
         clearDevice: () => {

@@ -4,6 +4,7 @@ import { ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { MineMusterLogo } from '../../components/Brand';
+import { DemoTimeClock } from '../../components/DemoTimeClock';
 import { ScreenStatusBar } from '../../components/ScreenStatusBar';
 import { signInStyles } from '../../components/SignInHeader';
 import { Button, Tag, Txt } from '../../components/ui';
@@ -53,7 +54,8 @@ export function demoPoints(view: (typeof DEMO_VIEWS)[number], time: boolean): st
 
 /**
  * The first screen of the demo on the website (PUBLIC_DEMO): no sign-up and no sign-in, only the two made-up
- * people to see the app as, with what each one sees. Everything stays in the browser.
+ * people to see the app as, with what each one sees, and a switch for the time clock above them, whose effect
+ * shows at once in what each view lists. Everything stays in the browser.
  */
 export function DemoStartScreen() {
   const insets = useSafeAreaInsets();
@@ -88,6 +90,10 @@ export function DemoStartScreen() {
         </View>
 
         <View style={styles.views}>
+          <View style={styles.clock}>
+            <DemoTimeClock testID="demo-time-clock" />
+          </View>
+
           {DEMO_VIEWS.map((view) => {
             const person = employees.find((e) => e.id === view.id);
             const Icon: LucideIcon = view.role === 'supervisor' ? ShieldCheck : HardHat;
@@ -126,8 +132,8 @@ export function DemoStartScreen() {
 
           <Txt v="small" c={color.silica}>
             Switch views any time from the bar at the top. Try something as the crew member, like a Bad Order on an
-            equipment checklist, then switch to the supervisor to see it arrive. To start over, use Reset the sample data
-            on the More tab.
+            equipment checklist, then switch to the supervisor to see it arrive. The time clock switch and Reset the
+            sample data are on the More tab too.
           </Txt>
         </View>
 
@@ -142,6 +148,15 @@ export function DemoStartScreen() {
 const styles = StyleSheet.create({
   stamp: { alignSelf: 'flex-start', marginTop: space.xl, marginBottom: space.md },
   views: { marginTop: -40, marginHorizontal: space.lg, gap: space.lg },
+  // The switch's row has padding of its own; this brings its words in line with the cards' below.
+  clock: {
+    paddingHorizontal: space.xl - space.lg,
+    paddingVertical: space.xl - space.md,
+    backgroundColor: color.paper,
+    borderRadius: radius.lg,
+    borderWidth: 1,
+    borderColor: color.rule,
+  },
   card: {
     padding: space.xl,
     gap: space.lg,

@@ -11,7 +11,7 @@ import { shiftFlags, shiftTotals } from '../../domain/time';
 import { payrollReport, safetyReport } from '../../services/reports';
 import { addDays, startOfDay, startOfWeek } from '../../util/format';
 import { findOnRoster, parseRoster, SPARE_LAST_NAMES } from '../../domain/roster';
-import { buildBareData, buildDemoData, SAMPLE_CREW_IDS } from '../seed';
+import { buildBareData, buildDemoData, SAMPLE_CREW_IDS, withoutTime } from '../seed';
 
 // The sample data has to hold together whatever day of the week the demo is opened.
 const DAYS = [9, 10, 11, 12, 13, 14, 15].map((d) => new Date(2026, 10, d, 10, 42).getTime());
@@ -387,5 +387,20 @@ describe('a start with nobody made up', () => {
     const first = buildBareData(named);
     first.equipment[0].meter += 100;
     expect(buildBareData(named).equipment[0].meter).toBe(first.equipment[0].meter - 100);
+  });
+});
+
+// The website's demo with its time clock off: MineMuster as a mine that uses the safety forms alone would have it.
+describe('sample data with no time clock', () => {
+  it('keeps the crew and every safety record, and nothing of time', () => {
+    const full = buildDemoData(DAYS[4]);
+    const { shifts, leave, payRates, ...safety } = full;
+    // There is time to leave out: hours, paid leave and an hourly rate.
+    expect([shifts.length, leave.length, Object.keys(payRates).length].every((n) => n > 0)).toBe(true);
+
+    const alone = withoutTime(full);
+    expect({ shifts: alone.shifts, leave: alone.leave, payRates: alone.payRates }).toEqual({ shifts: [], leave: [], payRates: {} });
+    const { shifts: _shifts, leave: _leave, payRates: _rates, ...kept } = alone;
+    expect(kept).toEqual(safety);
   });
 });

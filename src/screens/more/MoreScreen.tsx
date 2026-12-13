@@ -4,10 +4,11 @@ import React, { useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 
 import { DecimalChart } from '../../components/DecimalChart';
+import { DemoTimeClock } from '../../components/DemoTimeClock';
 import { RateSheet } from '../../components/PayEstimate';
 import { Avatar, Button, Divider, Panel, Row, Sheet, Tag, Toggle, TopBar, Txt } from '../../components/ui';
 import { WebPageLinks } from '../../components/WebPageLinks';
-import { APP_NAME, DEMO_MODE, SAMPLE_CREW } from '../../config';
+import { APP_NAME, DEMO_MODE, PUBLIC_DEMO, SAMPLE_CREW } from '../../config';
 import { CHECKING_SENT, moreRowWords, whoseSignIn } from '../../domain/accountDeletion';
 import { keepsTime } from '../../domain/company';
 import { receiveWords, syncWords } from '../../domain/sync';
@@ -148,6 +149,21 @@ export function MoreScreen() {
           </View>
         </Panel>
 
+        {/* The website's demo keeps its own controls near the top, where a visitor finds them. */}
+        {PUBLIC_DEMO ? (
+          <Panel title="Demo" flush>
+            <DemoTimeClock testID="more-time-clock" />
+            <Divider inset={space.lg} />
+            <Row
+              testID="reset-demo"
+              left={<RotateCcw color={color.ink} size={24} />}
+              title={RESET.title}
+              sub={RESET.sub}
+              onPress={() => setConfirmReset(true)}
+            />
+          </Panel>
+        ) : null}
+
         <Panel flush>
           {time ? (
             <>
@@ -256,7 +272,7 @@ export function MoreScreen() {
 
         <WebPageLinks testID="more-pages" />
 
-        {canClear ? (
+        {canClear && !PUBLIC_DEMO ? (
           <Panel title={DEMO_MODE ? 'Preview' : 'This phone'} flush>
             <Row
               testID="reset-demo"

@@ -162,6 +162,16 @@ export function buildBareData(sheets: AreaSheet[] = SAMPLE_AREA_SHEETS): SeedDat
 }
 
 /**
+ * The sample data as a mine that uses MineMuster for the safety forms alone would have it: the website's demo
+ * with its time clock off. The same crew, fleet, checklists, equipment use, exams and requests, and nothing of
+ * time: no shifts, no paid leave and no hourly rate. No safety record points at a shift, so nothing is left
+ * pointing at one that is gone.
+ */
+export function withoutTime(data: SeedData): SeedData {
+  return { ...data, shifts: [], leave: [], payRates: {} };
+}
+
+/**
  * `sheets` are the work-area sheets the sample exams are made on: the build's
  * own when it names some, otherwise the made-up samples.
  *

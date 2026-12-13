@@ -1,7 +1,8 @@
 // The demo on the website (PUBLIC_DEMO): a preview on the made-up sample crew and nothing of a real company. It opens
 // with no sign-up and no sign-in on the two views, crew member and supervisor, and a bar over every screen says it is
-// a demo and switches between them, taking the screens of the view before off the stack. The real RootNavigator,
-// DemoFrame and DemoStartScreen are drawn; the other screens are stand-ins, each showing its own name.
+// a demo and switches between them, taking the screens of the view before off the stack. A switch on the start screen
+// and on the More tab shows the app with its time clock or as the safety forms alone. The real RootNavigator,
+// DemoFrame, DemoStartScreen and More tab are drawn; the other screens are stand-ins, each showing its own name.
 const mockScreen = (name: string) => {
   const R = require('react');
   const { Text } = require('react-native');
@@ -15,7 +16,7 @@ for (const [file, name] of [
   ['equipment/InspectionResultScreen', 'InspectionResultScreen'], ['equipment/InspectionScreen', 'InspectionScreen'],
   ['equipment/MrfDetailScreen', 'MrfDetailScreen'], ['equipment/MrfFormScreen', 'MrfFormScreen'],
   ['exam/AreaExamDetailScreen', 'AreaExamDetailScreen'], ['exam/AreaExamScreen', 'AreaExamScreen'],
-  ['hours/HoursScreen', 'HoursScreen'], ['hours/ShiftDetailScreen', 'ShiftDetailScreen'], ['more/MoreScreen', 'MoreScreen'],
+  ['hours/HoursScreen', 'HoursScreen'], ['hours/ShiftDetailScreen', 'ShiftDetailScreen'],
   ['more/CompanyScreen', 'CompanyScreen'], ['more/DeleteAccountScreen', 'DeleteAccountScreen'], ['more/MyRecordsScreen', 'MyRecordsScreen'],
   ['more/SiteScreen', 'SiteScreen'], ['more/StandardsScreen', 'StandardsScreen'], ['supervisor/AreaSheetsScreen', 'AreaSheetsScreen'],
   ['supervisor/CrewScreen', 'CrewScreen'], ['supervisor/FleetScreen', 'FleetScreen'], ['supervisor/MrfQueueScreen', 'MrfQueueScreen'],
@@ -25,12 +26,20 @@ for (const [file, name] of [
 ] as const) {
   jest.doMock(`../../screens/${file}`, () => ({ [name]: mockScreen(name.replace(/Screen$/, '')) }));
 }
-jest.mock('../../services/connection', () => ({ CAN_CONNECT: false }));
+jest.mock('../../services/connection', () => ({
+  CAN_CONNECT: false,
+  disconnect: async () => undefined,
+  useServerAccount: () => ({ known: false, account: null, notOnLinked: false }),
+}));
 jest.mock('react-native-safe-area-context', () => require('react-native-safe-area-context/jest/mock').default);
 jest.mock('../../components/icons', () => new Proxy({}, { get: (_t, name) => (name === '__esModule' ? true : () => null) }));
 jest.mock('../../components/Brand', () => ({ CompanyLogoPlate: () => null, MineMusterLogo: () => null, HAS_LOGO_ART: false }));
 jest.mock('../../components/WebPageLinks', () => ({ WebPageLinks: () => null }));
-jest.mock('../../services/notifications', () => ({ cancelLocal: async () => undefined, scheduleLocal: async () => undefined }));
+jest.mock('../../services/notifications', () => ({
+  cancelLocal: async () => undefined,
+  scheduleLocal: async () => undefined,
+  requestNotificationPermission: async () => true,
+}));
 jest.mock('expo-network', () => ({ getNetworkStateAsync: async () => ({ isConnected: true }), addNetworkStateListener: () => ({ remove() {} }) }));
 jest.mock('../../services/haptics', () => ({ haptic: new Proxy({}, { get: () => () => undefined }) }));
 
@@ -56,6 +65,7 @@ const { DEMO_VIEWS, demoPoints } = require('../../screens/auth/DemoStartScreen')
 const { PUBLIC_DEMO } = require('../../config') as typeof import('../../config');
 const { useStore } = require('../../store/useStore') as typeof import('../../store/useStore');
 const { DEMO_EMPLOYEE_ID, DEMO_SUPERVISOR_ID } = require('../../store/seed') as typeof import('../../store/seed');
+const { keepsTime } = require('../../domain/company') as typeof import('../../domain/company');
 const act = (React as unknown as { act: (fn: () => Promise<void> | void) => Promise<void> }).act;
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -69,6 +79,8 @@ afterEach(async () => {
 async function mounted() {
   const ref = nav.createNavigationContainerRef();
   const s = () => useStore.getState();
+  // Each test starts on the sample data with the time clock on, whatever the test before left it at.
+  s().setDemoTimeClock(true);
   s().resetDemo();
   s().ensureSeeded();
   renderer = createRoot();
@@ -91,7 +103,11 @@ async function mounted() {
     const main = ref.getRootState()?.routes.find((route) => route.name === 'Main');
     return (main?.state?.routeNames ?? []) as string[];
   };
-  return { ref, s, has, press, stack, tabs };
+  /** Everything the screens say, run together. */
+  const text = () => JSON.stringify(r.container.toJSON());
+  /** The tabs, and the one in front. */
+  const where = () => ({ tabs: tabs(), current: ref.getCurrentRoute()?.name });
+  return { ref, s, has, press, stack, tabs, text, where };
 }
 
 it('is the website demo when every private setting is empty', () => {
@@ -144,4 +160,50 @@ it('says what each view is for, and leaves out time and pay for a company that k
     expect(demoPoints(view, true).length).toBeGreaterThan(demoPoints(view, false).length);
     expect(demoPoints(view, false).join(' ')).not.toMatch(/clock|hours|payroll|punch|on site/i);
   }
+});
+
+it('turns the time clock off from the start screen: no clock or hours in either view, and none in the sample data', async () => {
+  const { s, press, text, where } = await mounted();
+  expect(keepsTime(s().settings.company)).toBe(true);
+  expect(text()).toContain('Clock in and out');
+
+  await press('demo-time-clock');
+  expect(keepsTime(s().settings.company)).toBe(false);
+  // What each view shows says nothing of time any more.
+  expect(text()).not.toContain('Clock in and out');
+  expect({ shifts: s().shifts.length, leave: s().leave.length, rates: Object.keys(s().payRates).length }).toEqual({ shifts: 0, leave: 0, rates: 0 });
+  expect(s().inspections.length && s().exams.length && s().mrfs.length).toBeGreaterThan(0);
+
+  await press('demo-employee');
+  expect(where()).toEqual({ tabs: ['Equipment', 'More'], current: 'Equipment' });
+  await press('demo-view-supervisor');
+  expect(where()).toEqual({ tabs: ['Equipment', 'Crew', 'More'], current: 'Crew' });
+});
+
+it('turns the time clock off and on again from the More tab, keeping the visitor in their view', async () => {
+  const { ref, s, press, where } = await mounted();
+  await press('demo-supervisor');
+  await act(async () => ref.navigate('More' as never));
+
+  await press('more-time-clock');
+  expect(keepsTime(s().settings.company)).toBe(false);
+  expect(s().session?.employeeId).toBe(DEMO_SUPERVISOR_ID);
+  expect(where()).toEqual({ tabs: ['Equipment', 'Crew', 'More'], current: 'More' });
+
+  await press('more-time-clock');
+  expect(keepsTime(s().settings.company)).toBe(true);
+  expect(s().shifts.length).toBeGreaterThan(0);
+  expect(s().session?.employeeId).toBe(DEMO_SUPERVISOR_ID);
+  expect(where()).toEqual({ tabs: ['Clock', 'Equipment', 'Hours', 'Crew', 'More'], current: 'More' });
+});
+
+it('starts over with the time clock as the visitor left it', async () => {
+  const { s } = await mounted();
+  await act(async () => {
+    s().setDemoTimeClock(false);
+  });
+  await act(async () => s().resetDemo());
+  expect(keepsTime(s().settings.company)).toBe(false);
+  expect(s().shifts).toEqual([]);
+  expect(s().session).toBeNull();
 });
