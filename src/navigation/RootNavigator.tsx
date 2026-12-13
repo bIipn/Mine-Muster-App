@@ -36,6 +36,7 @@ import { PayrollScreen } from '../screens/supervisor/PayrollScreen';
 import { RosterScreen } from '../screens/supervisor/RosterScreen';
 import { SafetyLogScreen } from '../screens/supervisor/SafetyLogScreen';
 import { TimeLogsScreen } from '../screens/supervisor/TimeLogsScreen';
+import { PUBLIC_DEMO } from '../config';
 import { CAN_CONNECT } from '../services/connection';
 import { haptic } from '../services/haptics';
 import { signedInView } from '../domain/access';
@@ -48,6 +49,10 @@ import type { RootStackParamList, ScreenProps, TabParamList } from './types';
  * server and is not a preview, the same way the server code is (`src/services/connection.ts`): in any
  * other build, these are dropped before bundling.
  */
+/** The first screen of the website's demo, loaded only in that build: no other build draws it. */
+const DemoStartScreen: React.ComponentType | null = PUBLIC_DEMO
+  ? (require('../screens/auth/DemoStartScreen') as typeof import('../screens/auth/DemoStartScreen')).DemoStartScreen
+  : null;
 const CompanySignInScreen: React.ComponentType<ScreenProps<'CompanySignIn'>> | null =
   process.env.EXPO_PUBLIC_SUPABASE_URL && process.env.EXPO_PUBLIC_SUPABASE_KEY && process.env.EXPO_PUBLIC_DEMO === '0'
     ? require('../screens/auth/CompanySignInScreen').CompanySignInScreen
@@ -111,7 +116,12 @@ function MainTabs() {
   // Someone on the clock keeps the clock and their hours until they clock out, though the office turned the clock off.
   const time = useStore((s) => keepsTime(s.settings.company) || (!!s.session && !!openShiftOf(s.shifts, s.session.employeeId, Date.now())));
   return (
-    <Tabs.Navigator screenOptions={{ headerShown: false }} tabBar={(props) => <TabBar {...props} />}>
+    // In the website's demo the supervisor's view opens on the crew board, what only a supervisor has.
+    <Tabs.Navigator
+      initialRouteName={PUBLIC_DEMO && supervisor ? 'Crew' : undefined}
+      screenOptions={{ headerShown: false }}
+      tabBar={(props) => <TabBar {...props} />}
+    >
       {time ? <Tabs.Screen name="Clock" component={ClockScreen} /> : null}
       <Tabs.Screen name="Equipment" component={EquipmentScreen} />
       {time ? <Tabs.Screen name="Hours" component={HoursScreen} /> : null}
@@ -135,6 +145,9 @@ export function RootNavigator() {
     const onTheClock = !!person && !!openShiftOf(s.shifts, person.id, Date.now());
     return signedInView({ person, onTheClock, connected: !!s.connectedCompany, receiving: s.receiving });
   });
+  // Whose view it is: in the website's demo one person can switch to the other without signing out, and the
+  // screens of the one before must go with them, as they do when someone signs out.
+  const who = useStore((s) => s.session?.employeeId ?? '');
   return (
     <Stack.Navigator screenOptions={{ headerShown: false, contentStyle: { backgroundColor: color.kaolin } }}>
       {/* Each view is a group of its own: moving to another view (signing in, signing out, deleting the
@@ -147,7 +160,8 @@ export function RootNavigator() {
           {CAN_CONNECT && CompanySignInScreen ? (
             <Stack.Screen name="CompanySignIn" component={CompanySignInScreen} />
           ) : (
-            <Stack.Screen name="Auth" component={AuthScreen} />
+            // The website's demo opens on its two views, with no sign-in; any other such build signs in.
+            <Stack.Screen name="Auth" component={DemoStartScreen ?? AuthScreen} />
           )}
           {/* A company sign-in with no account on this phone is deleted from there too: someone off the roster,
               who also checks a unit they still have back in from there (End use), off the clock. */}
@@ -155,13 +169,13 @@ export function RootNavigator() {
           {CAN_CONNECT && CompanySignInScreen ? <Stack.Screen name="EndUse" component={EndUseScreen} /> : null}
         </Stack.Group>
       ) : view === 'clock_only' ? (
-        <Stack.Group navigationKey="clock_only">
+        <Stack.Group navigationKey={`clock_only-${who}`}>
           <Stack.Screen name="Main" component={ClockAlone} />
           <Stack.Screen name="EndUse" component={EndUseScreen} />
           <Stack.Screen name="Site" component={SiteScreen} />
         </Stack.Group>
       ) : (
-        <Stack.Group navigationKey="full">
+        <Stack.Group navigationKey={`full-${who}`}>
           <Stack.Screen name="Main" component={MainTabs} />
           <Stack.Screen name="Inspection" component={InspectionScreen} />
           <Stack.Screen name="InspectionResult" component={InspectionResultScreen} options={{ gestureEnabled: false }} />

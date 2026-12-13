@@ -150,3 +150,12 @@ export const WEB_PAGES = {
  * page rather than asking for the email itself, which would send a link the dashboard turns down.
  */
 export const PASSWORD_RESET_PAGE = 'https://app.minemuster.com/?start=reset';
+
+/**
+ * The demo anyone can open on the website (minemuster.com/demo): a preview on the made-up sample crew and nothing
+ * else, with no roster, owner, area sheets or server of a real company in it. Nobody real could make an account
+ * there, so it opens with no sign-in on a choice of the two sample people, crew member or supervisor
+ * (DemoStartScreen), and a bar over every screen says it is a demo and switches between them (DemoFrame).
+ */
+export const PUBLIC_DEMO =
+  DEMO_MODE && SAMPLE_CREW && !ROSTER_OWNER && ROSTER.length === 0 && AREA_SHEETS.length === 0 && !SERVER;

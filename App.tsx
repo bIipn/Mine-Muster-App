@@ -11,6 +11,7 @@ import { ActivityIndicator, Platform, StyleSheet, useWindowDimensions, View } fr
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { APP_NAME } from './src/config';
+import { DemoFrame } from './src/components/DemoFrame';
 import { RecordsNotSavedFrame } from './src/components/RecordsNotSaved';
 import { SignalFrame } from './src/components/SignalStrip';
 import { ToastHost } from './src/components/ui';
@@ -91,9 +92,12 @@ export default function App() {
                 <RecordsUnreadableScreen />
               ) : ready ? (
                 // On the web the browser tab says MineMuster, not the name of the screen.
-                <NavigationContainer theme={navTheme} documentTitle={{ formatter: () => APP_NAME }}>
-                  <RootNavigator />
-                </NavigationContainer>
+                // In the website's demo, a bar over every screen says it is a demo and switches its two views.
+                <DemoFrame>
+                  <NavigationContainer theme={navTheme} documentTitle={{ formatter: () => APP_NAME }}>
+                    <RootNavigator />
+                  </NavigationContainer>
+                </DemoFrame>
               ) : (
                 <View style={styles.loading}>
                   <ActivityIndicator color={color.yellow} size="large" />
